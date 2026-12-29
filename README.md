@@ -193,6 +193,38 @@ la aplicación hace de verdad en esa versión.
 Si no se sube, los móviles que ya tengan la aplicación guardada pueden seguir
 viendo la versión vieja. La versión aparece junto al título.
 
+Antes de desplegar, pasa las comprobaciones del service worker:
+
+```
+node tests/sw.js
+```
+
+## La caché es compartida con las demás apps del dominio
+
+Esto es lo menos intuitivo del proyecto, y conviene no olvidarlo.
+
+El almacén de caché **lo comparten todas las aplicaciones de un mismo
+dominio**; no hay uno por aplicación. En `jaquintano.github.io` conviven
+Teseo, Poules, Pesas, ReaccionEnCadena y alguna más, y todas ven exactamente
+el mismo almacén.
+
+La consecuencia: el típico «al activarme, borro todas las cachés que no sean
+mi versión» **deja a las aplicaciones vecinas sin su copia para funcionar sin
+conexión**. Es un fallo invisible desde dentro, porque la aplicación propia
+sigue yendo perfectamente mientras rompe las de al lado. Teseo lo tuvo hasta
+la versión 77.
+
+Por eso en `sw.js`:
+
+- Las cachés llevan el prefijo `teseo-` (`PREFIJO`).
+- Al activarse sólo se borra lo que lleva ese prefijo.
+- Sin conexión se busca **sólo dentro de nuestro almacén**. Un
+  `caches.match()` suelto rebusca en los de todo el dominio y puede devolver
+  el fichero de otra aplicación.
+
+`tests/sw.js` carga el `sw.js` de verdad en un entorno de mentira y comprueba
+las dos cosas, para que el fallo no vuelva sin que nadie se entere.
+
 ## Cómo se etiqueta
 
 Reproduce, pausa donde ha pasado algo, afina con los saltos de ±0,1 s y pulsa

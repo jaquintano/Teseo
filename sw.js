@@ -13,7 +13,16 @@
 
 // Al cambiar este número, el navegador tira la copia vieja y guarda la nueva.
 // Hay que subirlo en cada despliegue, y el mismo en js/app.js.
-const VERSION = 'teseo-v76';
+//
+// MUY IMPORTANTE: el almacén de caché lo COMPARTEN todas las aplicaciones de
+// un mismo dominio, no hay uno por aplicación. En jaquintano.github.io
+// conviven Teseo, Poules, Pesas, ReaccionEnCadena... y todas ven el mismo
+// almacén. Por eso aquí sólo se puede tocar lo que lleve nuestro prefijo:
+// borrar "todo lo que no sea mi versión" deja a las demás sin su copia para
+// funcionar sin conexión. Es un fallo que no se nota desde dentro, porque
+// Teseo sigue yendo perfecta mientras rompe las de al lado.
+const PREFIJO = 'teseo-';
+const VERSION = PREFIJO + 'v77';
 
 // Los ficheros que forman la aplicación.
 const FICHEROS = [
@@ -73,11 +82,16 @@ self.addEventListener('install', (evento) => {
 });
 
 // --- Activación: borrar las copias de versiones anteriores ---
+//
+// Sólo las NUESTRAS. Lo que no lleve nuestro prefijo pertenece a otra
+// aplicación del mismo dominio y no se toca.
 self.addEventListener('activate', (evento) => {
   evento.waitUntil(
     caches.keys()
       .then((nombres) => Promise.all(
-        nombres.filter((nombre) => nombre !== VERSION).map((nombre) => caches.delete(nombre))
+        nombres
+          .filter((nombre) => nombre.startsWith(PREFIJO) && nombre !== VERSION)
+          .map((nombre) => caches.delete(nombre))
       ))
       .then(() => self.clients.claim())
   );
@@ -105,8 +119,13 @@ self.addEventListener('fetch', (evento) => {
         caches.open(VERSION).then((almacen) => almacen.put(peticion, copia));
         return respuesta;
       })
-      .catch(() => caches.match(peticion).then(
-        (guardada) => guardada || caches.match('./index.html')
+      // Sin red, tiramos de lo guardado. Buscamos SÓLO en nuestro almacén: un
+      // caches.match() suelto rebusca en los de todo el dominio y podría
+      // devolver un fichero de otra aplicación.
+      .catch(() => caches.open(VERSION).then((almacen) =>
+        almacen.match(peticion).then(
+          (guardada) => guardada || almacen.match('./index.html')
+        )
       ))
   );
 });
